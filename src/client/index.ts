@@ -4,8 +4,9 @@ import { GameState } from "../internal/gamelogic/gamestate.js";
 import { commandSpawn } from "../internal/gamelogic/spawn.js";
 import { commandMove } from "../internal/gamelogic/move.js";
 import { subscribeJSON } from "../internal/pubsub/consume.js";
-import { ExchangePerilDirect, PauseKey } from "../internal/routing/routing.js";
-import { handlerPause } from "./handlers.js";
+import { publishJSON } from "../internal/pubsub/publish.js";
+import { ExchangePerilDirect, ExchangePerilTopic, PauseKey, ArmyMovesPrefix } from "../internal/routing/routing.js";
+import { handlerPause, handlerMove } from "./handlers.js";
 
 async function main() {
   console.log("Starting Peril client...");
@@ -29,6 +30,20 @@ async function main() {
   );
 
   console.log(`Subscribed to pause messages`);
+
+  const movesQueueName = `${ArmyMovesPrefix}.${username}`;
+  await subscribeJSON(
+    conn,
+    ExchangePerilTopic,
+    movesQueueName,
+    `${ArmyMovesPrefix}.*`,
+    "transient",
+    handlerMove(gs),
+  );
+
+  console.log(`Subscribed to army moves`);
+
+  const publishCh = await conn.createConfirmChannel();
 
   ["SIGINT", "SIGTERM"].forEach((signal) =>
     process.on(signal, async () => {
@@ -57,8 +72,10 @@ async function main() {
       }
     } else if (command === "move") {
       try {
-        commandMove(gs, words);
-        console.log("Move successful!");
+        const move = commandMove(gs, words);
+        const routingKey = `${ArmyMovesPrefix}.${username}`;
+        await publishJSON(publishCh, ExchangePerilTopic, routingKey, move);
+        console.log(`Move published successfully`);
       } catch (err) {
         console.error(err);
       }
