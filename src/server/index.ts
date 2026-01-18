@@ -1,4 +1,6 @@
 import amqp from "amqplib";
+import { publishJSON } from "../internal/pubsub/publish.js";
+import { ExchangePerilDirect, PauseKey } from "../internal/routing/routing.js";
 
 async function main() {
   const rabbitConnString = "amqp://guest:guest@localhost:5672/";
@@ -17,6 +19,16 @@ async function main() {
         }
       }),
   );
+
+    const publishCh = await channelModel.createConfirmChannel();
+
+    try {
+        await publishJSON(publishCh, ExchangePerilDirect, PauseKey, {
+            isPaused: true,
+        });
+    } catch (err) {
+        console.error("Error publishing message:", err);
+    }
 }
 
 main().catch((err) => {
