@@ -19,7 +19,7 @@ export async function subscribe<T>(
   unmarshaller: (data: Buffer) => T,
 ): Promise<void> {
   const [ch, queue] = await declareAndBind(conn, exchange, queueName, routingKey, simpleQueueType);
-  await ch.prefetch(1);
+  await ch.prefetch(10);
 
   await ch.consume(queue.queue, async function (msg: amqp.ConsumeMessage | null) {
     if (!msg) return;
