@@ -3,8 +3,9 @@ import { clientWelcome, commandStatus, printClientHelp, printQuit, getInput } fr
 import { GameState } from "../internal/gamelogic/gamestate.js";
 import { commandSpawn } from "../internal/gamelogic/spawn.js";
 import { commandMove } from "../internal/gamelogic/move.js";
-import { declareAndBind } from "../internal/pubsub/consume.js";
+import { subscribeJSON } from "../internal/pubsub/consume.js";
 import { ExchangePerilDirect, PauseKey } from "../internal/routing/routing.js";
+import { handlerPause } from "./handlers.js";
 
 async function main() {
   console.log("Starting Peril client...");
@@ -16,22 +17,22 @@ async function main() {
   const username = await clientWelcome();
   const queueName = `${PauseKey}.${username}`;
 
-  const [ch, queue] = await declareAndBind(
+  const gs = new GameState(username);
+
+  await subscribeJSON(
     conn,
     ExchangePerilDirect,
     queueName,
     PauseKey,
     "transient",
+    handlerPause(gs),
   );
 
-  console.log(`Queue ${queue.queue} declared and bound successfully`);
-
-  const gs = new GameState(username);
+  console.log(`Subscribed to pause messages`);
 
   ["SIGINT", "SIGTERM"].forEach((signal) =>
     process.on(signal, async () => {
       try {
-        await ch.close();
         await conn.close();
         console.log("RabbitMQ connection closed.");
       } catch (err) {
@@ -75,7 +76,6 @@ async function main() {
     }
   }
 
-  await ch.close();
   await conn.close();
 }
 
