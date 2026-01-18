@@ -1,34 +1,67 @@
 import amqp from "amqplib";
 import { publishJSON } from "../internal/pubsub/publish.js";
 import { ExchangePerilDirect, PauseKey } from "../internal/routing/routing.js";
+import { getInput, printServerHelp } from "../internal/gamelogic/gamelogic.js";
 
 async function main() {
   const rabbitConnString = "amqp://guest:guest@localhost:5672/";
-  const channelModel = await amqp.connect(rabbitConnString);
+  const conn = await amqp.connect(rabbitConnString);
   console.log("Peril game server connected to RabbitMQ!");
 
   ["SIGINT", "SIGTERM"].forEach((signal) =>
-      process.on(signal, async () => {
-        try {
-          await channelModel.close();
-          console.log("RabbitMQ connection closed.");
-        } catch (err) {
-          console.error("Error closing RabbitMQ connection:", err);
-        } finally {
-          process.exit(0);
-        }
-      }),
+    process.on(signal, async () => {
+      try {
+        await conn.close();
+        console.log("RabbitMQ connection closed.");
+      } catch (err) {
+        console.error("Error closing RabbitMQ connection:", err);
+      } finally {
+        process.exit(0);
+      }
+    }),
   );
 
-    const publishCh = await channelModel.createConfirmChannel();
+  const publishCh = await conn.createConfirmChannel();
 
-    try {
-        await publishJSON(publishCh, ExchangePerilDirect, PauseKey, {
-            isPaused: true,
-        });
-    } catch (err) {
-        console.error("Error publishing message:", err);
+  printServerHelp();
+
+  while (true) {
+    const words = await getInput();
+    if (words.length === 0) {
+      continue;
     }
+
+    const command = words[0];
+
+    if (command === "pause") {
+      console.log("Sending pause message...");
+      try {
+        await publishJSON(publishCh, ExchangePerilDirect, PauseKey, {
+          isPaused: true,
+        });
+        console.log("Pause message sent.");
+      } catch (err) {
+        console.error("Error publishing pause message:", err);
+      }
+    } else if (command === "resume") {
+      console.log("Sending resume message...");
+      try {
+        await publishJSON(publishCh, ExchangePerilDirect, PauseKey, {
+          isPaused: false,
+        });
+        console.log("Resume message sent.");
+      } catch (err) {
+        console.error("Error publishing resume message:", err);
+      }
+    } else if (command === "quit") {
+      console.log("Exiting...");
+      break;
+    } else {
+      console.log(`I don't understand the command: ${command}`);
+    }
+  }
+
+  await conn.close();
 }
 
 main().catch((err) => {
