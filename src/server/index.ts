@@ -1,8 +1,9 @@
 import amqp from "amqplib";
 import { publishJSON } from "../internal/pubsub/publish.js";
-import { declareAndBind } from "../internal/pubsub/consume.js";
+import { subscribeMsgPack, AckType } from "../internal/pubsub/consume.js";
 import { ExchangePerilDirect, ExchangePerilTopic, GameLogSlug, PauseKey } from "../internal/routing/routing.js";
 import { getInput, printServerHelp } from "../internal/gamelogic/gamelogic.js";
+import { type GameLog, writeLog } from "../internal/gamelogic/logs.js";
 
 async function main() {
   const rabbitConnString = "amqp://guest:guest@localhost:5672/";
@@ -24,12 +25,23 @@ async function main() {
 
   const publishCh = await conn.createConfirmChannel();
 
-  await declareAndBind(
+  await subscribeMsgPack<GameLog>(
     conn,
     ExchangePerilTopic,
     GameLogSlug,
     `${GameLogSlug}.*`,
     "durable",
+    async (gameLog) => {
+      try {
+        await writeLog(gameLog);
+        process.stdout.write("> ");
+        return AckType.Ack;
+      } catch (err) {
+        console.error("Failed to write log:", err);
+        process.stdout.write("> ");
+        return AckType.NackRequeue;
+      }
+    },
   );
 
   printServerHelp();
