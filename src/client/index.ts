@@ -5,8 +5,8 @@ import { commandSpawn } from "../internal/gamelogic/spawn.js";
 import { commandMove } from "../internal/gamelogic/move.js";
 import { subscribeJSON } from "../internal/pubsub/consume.js";
 import { publishJSON } from "../internal/pubsub/publish.js";
-import { ExchangePerilDirect, ExchangePerilTopic, PauseKey, ArmyMovesPrefix } from "../internal/routing/routing.js";
-import { handlerPause, handlerMove } from "./handlers.js";
+import { ExchangePerilDirect, ExchangePerilTopic, PauseKey, ArmyMovesPrefix, WarRecognitionsPrefix } from "../internal/routing/routing.js";
+import { handlerPause, handlerMove, handlerWar } from "./handlers.js";
 
 async function main() {
   console.log("Starting Peril client...");
@@ -19,6 +19,8 @@ async function main() {
   const queueName = `${PauseKey}.${username}`;
 
   const gs = new GameState(username);
+
+  const publishCh = await conn.createConfirmChannel();
 
   await subscribeJSON(
     conn,
@@ -38,12 +40,21 @@ async function main() {
     movesQueueName,
     `${ArmyMovesPrefix}.*`,
     "transient",
-    handlerMove(gs),
+    handlerMove(gs, publishCh),
   );
 
   console.log(`Subscribed to army moves`);
 
-  const publishCh = await conn.createConfirmChannel();
+  await subscribeJSON(
+    conn,
+    ExchangePerilTopic,
+    WarRecognitionsPrefix,
+    `${WarRecognitionsPrefix}.*`,
+    "durable",
+    handlerWar(gs),
+  );
+
+  console.log(`Subscribed to war declarations`);
 
   ["SIGINT", "SIGTERM"].forEach((signal) =>
     process.on(signal, async () => {
