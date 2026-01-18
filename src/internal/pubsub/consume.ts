@@ -19,6 +19,7 @@ export async function subscribe<T>(
   unmarshaller: (data: Buffer) => T,
 ): Promise<void> {
   const [ch, queue] = await declareAndBind(conn, exchange, queueName, routingKey, simpleQueueType);
+  await ch.prefetch(1);
 
   await ch.consume(queue.queue, async function (msg: amqp.ConsumeMessage | null) {
     if (!msg) return;
@@ -83,19 +84,14 @@ export async function declareAndBind(
 ): Promise<[Channel, amqp.Replies.AssertQueue]> {
   const ch = await conn.createChannel();
 
-  const queueOptions: amqp.Options.AssertQueue = {
+  const queue = await ch.assertQueue(queueName, {
     durable: queueType === "durable",
     autoDelete: queueType === "transient",
     exclusive: queueType === "transient",
-  };
-
-  if (queueType === "transient") {
-    queueOptions.arguments = {
+    arguments: {
       "x-dead-letter-exchange": "peril_dlx",
-    };
-  }
-
-  const queue = await ch.assertQueue(queueName, queueOptions);
+    },
+  });
 
   await ch.bindQueue(queueName, exchange, key);
 

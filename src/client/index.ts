@@ -1,5 +1,5 @@
 import amqp, { type ConfirmChannel } from "amqplib";
-import { clientWelcome, commandStatus, printClientHelp, printQuit, getInput } from "../internal/gamelogic/gamelogic.js";
+import { clientWelcome, commandStatus, printClientHelp, printQuit, getInput, getMaliciousLog } from "../internal/gamelogic/gamelogic.js";
 import { GameState } from "../internal/gamelogic/gamestate.js";
 import { commandSpawn } from "../internal/gamelogic/spawn.js";
 import { commandMove } from "../internal/gamelogic/move.js";
@@ -110,7 +110,20 @@ async function main() {
     } else if (command === "help") {
       printClientHelp();
     } else if (command === "spam") {
-      console.log("Spamming not allowed yet!");
+      if (words.length < 2) {
+        console.log("Usage: spam <count>");
+        continue;
+      }
+      const count = parseInt(words[1], 10);
+      if (isNaN(count)) {
+        console.log("Invalid count");
+        continue;
+      }
+      for (let i = 0; i < count; i++) {
+        const msg = getMaliciousLog();
+        await publishGameLog(publishCh, username, msg);
+      }
+      console.log(`Published ${count} malicious logs`);
     } else if (command === "quit") {
       printQuit();
       break;
