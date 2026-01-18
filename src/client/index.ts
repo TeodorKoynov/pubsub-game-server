@@ -1,12 +1,27 @@
-import amqp from "amqplib";
+import amqp, { type ConfirmChannel } from "amqplib";
 import { clientWelcome, commandStatus, printClientHelp, printQuit, getInput } from "../internal/gamelogic/gamelogic.js";
 import { GameState } from "../internal/gamelogic/gamestate.js";
 import { commandSpawn } from "../internal/gamelogic/spawn.js";
 import { commandMove } from "../internal/gamelogic/move.js";
+import type { GameLog } from "../internal/gamelogic/logs.js";
 import { subscribeJSON } from "../internal/pubsub/consume.js";
-import { publishJSON } from "../internal/pubsub/publish.js";
-import { ExchangePerilDirect, ExchangePerilTopic, PauseKey, ArmyMovesPrefix, WarRecognitionsPrefix } from "../internal/routing/routing.js";
+import { publishJSON, publishMsgPack } from "../internal/pubsub/publish.js";
+import { ExchangePerilDirect, ExchangePerilTopic, PauseKey, ArmyMovesPrefix, WarRecognitionsPrefix, GameLogSlug } from "../internal/routing/routing.js";
 import { handlerPause, handlerMove, handlerWar } from "./handlers.js";
+
+export function publishGameLog(
+  ch: ConfirmChannel,
+  username: string,
+  message: string,
+): Promise<void> {
+  const gameLog: GameLog = {
+    username,
+    message,
+    currentTime: new Date(),
+  };
+  const routingKey = `${GameLogSlug}.${username}`;
+  return publishMsgPack(ch, ExchangePerilTopic, routingKey, gameLog);
+}
 
 async function main() {
   console.log("Starting Peril client...");
@@ -51,7 +66,7 @@ async function main() {
     WarRecognitionsPrefix,
     `${WarRecognitionsPrefix}.*`,
     "durable",
-    handlerWar(gs),
+    handlerWar(gs, publishCh),
   );
 
   console.log(`Subscribed to war declarations`);

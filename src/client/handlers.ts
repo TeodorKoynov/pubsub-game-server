@@ -7,6 +7,7 @@ import { handleWar, WarOutcome } from "../internal/gamelogic/war.js";
 import { AckType } from "../internal/pubsub/consume.js";
 import { publishJSON } from "../internal/pubsub/publish.js";
 import { ExchangePerilTopic, WarRecognitionsPrefix } from "../internal/routing/routing.js";
+import { publishGameLog } from "./index.js";
 
 export function handlerPause(gs: GameState): (ps: PlayingState) => AckType {
   return (ps: PlayingState) => {
@@ -47,8 +48,11 @@ export function handlerMove(
   };
 }
 
-export function handlerWar(gs: GameState): (rw: RecognitionOfWar) => AckType {
-  return (rw: RecognitionOfWar) => {
+export function handlerWar(
+  gs: GameState,
+  publishCh: ConfirmChannel,
+): (rw: RecognitionOfWar) => Promise<AckType> {
+  return async (rw: RecognitionOfWar) => {
     const resolution = handleWar(gs, rw);
     process.stdout.write("> ");
 
@@ -58,11 +62,41 @@ export function handlerWar(gs: GameState): (rw: RecognitionOfWar) => AckType {
       case WarOutcome.NoUnits:
         return AckType.NackDiscard;
       case WarOutcome.OpponentWon:
-        return AckType.Ack;
+        try {
+          await publishGameLog(
+            publishCh,
+            gs.getUsername(),
+            `${resolution.winner} won a war against ${resolution.loser}`,
+          );
+          return AckType.Ack;
+        } catch (err) {
+          console.error("Failed to publish game log:", err);
+          return AckType.NackRequeue;
+        }
       case WarOutcome.YouWon:
-        return AckType.Ack;
+        try {
+          await publishGameLog(
+            publishCh,
+            gs.getUsername(),
+            `${resolution.winner} won a war against ${resolution.loser}`,
+          );
+          return AckType.Ack;
+        } catch (err) {
+          console.error("Failed to publish game log:", err);
+          return AckType.NackRequeue;
+        }
       case WarOutcome.Draw:
-        return AckType.Ack;
+        try {
+          await publishGameLog(
+            publishCh,
+            gs.getUsername(),
+            `A war between ${resolution.attacker} and ${resolution.defender} resulted in a draw`,
+          );
+          return AckType.Ack;
+        } catch (err) {
+          console.error("Failed to publish game log:", err);
+          return AckType.NackRequeue;
+        }
       default:
         console.error("Unknown war outcome:", resolution);
         return AckType.NackDiscard;

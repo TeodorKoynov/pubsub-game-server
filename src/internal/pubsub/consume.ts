@@ -27,7 +27,6 @@ export async function subscribeJSON<T>(
     } catch (err) {
       console.error("Could not unmarshal message:", err);
       ch.nack(msg, false, false);
-      console.log("NackDiscard: failed to parse message");
       return;
     }
 
@@ -36,15 +35,12 @@ export async function subscribeJSON<T>(
     switch (ackType) {
       case AckType.Ack:
         ch.ack(msg);
-        console.log("Ack: message acknowledged");
         break;
       case AckType.NackRequeue:
         ch.nack(msg, false, true);
-        console.log("NackRequeue: message requeued");
         break;
       case AckType.NackDiscard:
         ch.nack(msg, false, false);
-        console.log("NackDiscard: message discarded");
         break;
     }
   });
